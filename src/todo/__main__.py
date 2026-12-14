@@ -1,10 +1,6 @@
 """Entry point for `python -m todo`."""
 
-
-def main() -> int:
-    """Placeholder entry point until the CLI module is implemented."""
-    return 0
-
+from todo.cli import main
 
 if __name__ == "__main__":
     raise SystemExit(main())
