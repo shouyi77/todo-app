@@ -1,0 +1,326 @@
+﻿diff --git a/src/todo/storage.py b/src/todo/storage.py
+new file mode 100644
+index 0000000..0da1daf
+--- /dev/null
++++ b/src/todo/storage.py
+@@ -0,0 +1,137 @@
++"""Storage protocol, StoreData snapshot, and JSON file persistence."""
++
++from __future__ import annotations
++
++from dataclasses import dataclass, field
++import json
++import os
++from pathlib import Path
++import tempfile
++from typing import Protocol
++
++from todo.errors import DataFileError, ValidationError
++from todo.models import Task
++
++
++@dataclass
++class StoreData:
++    """In-memory snapshot of persisted task storage."""
++
++    next_id: int = 1
++    tasks: list[Task] = field(default_factory=list)
++
++
++class Storage(Protocol):
++    """Persistence abstraction for loading and saving task store snapshots."""
++
++    def load(self) -> StoreData:
++        """Load task store data from the backing store."""
++
++    def save(self, data: StoreData) -> None:
++        """Persist task store data to the backing store."""
++
++
++def _is_valid_next_id(value: object) -> bool:
++    """Return True if value is a non-boolean integer >= 1."""
++    return not isinstance(value, bool) and isinstance(value, int) and value >= 1
++
++
++class JsonFileStorage:
++    """JSON file-backed implementation of the Storage protocol."""
++
++    def __init__(self, path: str | Path) -> None:
++        self._path = Path(path)
++
++    @property
++    def path(self) -> Path:
++        """Return the configured data file path."""
++        return self._path
++
++    def load(self) -> StoreData:
++        """Load and validate StoreData from JSON, or return empty StoreData if missing."""
++        if self._path.is_dir():
++            raise DataFileError("cannot read data file")
++
++        try:
++            raw_text = self._path.read_text(encoding="utf-8")
++        except FileNotFoundError:
++            return StoreData(next_id=1, tasks=[])
++        except UnicodeDecodeError as exc:
++            raise DataFileError("data file is corrupt") from exc
++        except OSError as exc:
++            raise DataFileError("cannot read data file") from exc
++
++        try:
++            payload = json.loads(raw_text)
++        except json.JSONDecodeError as exc:
++            raise DataFileError("data file is corrupt") from exc
++
++        return self._parse_payload(payload)
++
++    def save(self, data: StoreData) -> None:
++        """Atomically persist StoreData to JSON, creating parent directories if needed."""
++        if self._path.is_dir():
++            raise DataFileError("cannot write data file")
++
++        payload = {
++            "next_id": data.next_id,
++            "tasks": [task.to_dict() for task in data.tasks],
++        }
++        serialized = json.dumps(payload, indent=2) + "\n"
++
++        try:
++            self._path.parent.mkdir(parents=True, exist_ok=True)
++        except OSError as exc:
++            raise DataFileError("cannot write data file") from exc
++
++        tmp_path: Path | None = None
++        try:
++            with tempfile.NamedTemporaryFile(
++                mode="w",
++                encoding="utf-8",
++                dir=self._path.parent,
++                prefix=".tasks.",
++                suffix=".tmp",
++                delete=False,
++            ) as handle:
++                tmp_path = Path(handle.name)
++                handle.write(serialized)
++            os.replace(tmp_path, self._path)
++            tmp_path = None
++        except OSError as exc:
++            raise DataFileError("cannot write data file") from exc
++        finally:
++            if tmp_path is not None and tmp_path.exists():
++                try:
++                    tmp_path.unlink()
++                except OSError:
++                    pass
++
++    @staticmethod
++    def _parse_payload(payload: object) -> StoreData:
++        if not isinstance(payload, dict):
++            raise DataFileError("data file is corrupt")
++        if "next_id" not in payload or "tasks" not in payload:
++            raise DataFileError("data file is corrupt")
++
++        next_id = payload["next_id"]
++        raw_tasks = payload["tasks"]
++        if not _is_valid_next_id(next_id) or not isinstance(raw_tasks, list):
++            raise DataFileError("data file is corrupt")
++
++        tasks: list[Task] = []
++        seen_ids: set[int] = set()
++        for raw_task in raw_tasks:
++            try:
++                task = Task.from_dict(raw_task)
++            except ValidationError as exc:
++                raise DataFileError("data file is corrupt") from exc
++            if task.id in seen_ids:
++                raise DataFileError("data file is corrupt")
++            seen_ids.add(task.id)
++            tasks.append(task)
++
++        if tasks and next_id <= max(task.id for task in tasks):
++            raise DataFileError("data file is corrupt")
++
++        return StoreData(next_id=next_id, tasks=tasks)
+diff --git a/tests/test_storage.py b/tests/test_storage.py
+new file mode 100644
+index 0000000..5046e67
+--- /dev/null
++++ b/tests/test_storage.py
+@@ -0,0 +1,177 @@
++"""Unit tests for todo.storage."""
++
++import json
++from pathlib import Path
++
++import pytest
++
++from todo.errors import DataFileError
++from todo.models import Task
++from todo.storage import JsonFileStorage, StoreData
++
++
++class TestJsonFileStorageLoad:
++    def test_missing_file_returns_empty_without_creating_file_or_parents(
++        self, tmp_path: Path
++    ) -> None:
++        target = tmp_path / "missing" / "sub" / "tasks.json"
++        storage = JsonFileStorage(target)
++
++        data = storage.load()
++
++        assert data == StoreData(next_id=1, tasks=[])
++        assert not target.exists()
++        assert not (tmp_path / "missing").exists()
++
++    def test_loads_valid_store_data(self, tmp_path: Path) -> None:
++        target = tmp_path / "tasks.json"
++        payload = {
++            "next_id": 3,
++            "tasks": [
++                {
++                    "id": 1,
++                    "title": "Study",
++                    "description": "",
++                    "priority": "high",
++                    "due_date": "2026-12-20",
++                    "status": "pending",
++                },
++                {
++                    "id": 2,
++                    "title": "Read",
++                    "description": "Ch 1",
++                    "priority": "medium",
++                    "due_date": None,
++                    "status": "done",
++                },
++            ],
++        }
++        target.write_text(json.dumps(payload), encoding="utf-8")
++
++        data = JsonFileStorage(target).load()
++
++        assert data.next_id == 3
++        assert len(data.tasks) == 2
++        assert data.tasks[0] == Task(
++            id=1,
++            title="Study",
++            description="",
++            priority="high",
++            due_date="2026-12-20",
++            status="pending",
++        )
++        assert data.tasks[1].status == "done"
++
++    @pytest.mark.parametrize(
++        "raw_bytes",
++        [
++            b"\xff\xfe\x00\x00",
++            b"{broken",
++            b"",
++            b"[]",
++            b"{}",
++            b'{"next_id": 1}',
++            b'{"tasks": []}',
++            b'{"next_id": true, "tasks": []}',
++            b'{"next_id": 0, "tasks": []}',
++            b'{"next_id": "1", "tasks": []}',
++            b'{"next_id": 1, "tasks": {}}',
++            b'{"next_id": 2, "tasks": [123]}',
++            b'{"next_id": 2, "tasks": [{"id": true, "title": "A"}]}',
++            b'{"next_id": 2, "tasks": [{"id": 0, "title": "A"}]}',
++            b'{"next_id": 2, "tasks": [{"id": 1, "title": ""}]}',
++            b'{"next_id": 2, "tasks": [{"id": 1, "title": "A", "description": 123}]}',
++            b'{"next_id": 2, "tasks": [{"id": 1, "title": "A"}, {"id": 1, "title": "B"}]}',
++            b'{"next_id": 2, "tasks": [{"id": 2, "title": "A"}]}',
++            b'{"next_id": 1, "tasks": [{"id": 1, "title": "A"}]}',
++        ],
++    )
++    def test_corrupt_data_file_raises_and_does_not_modify_file(
++        self, tmp_path: Path, raw_bytes: bytes
++    ) -> None:
++        target = tmp_path / "tasks.json"
++        target.write_bytes(raw_bytes)
++
++        with pytest.raises(DataFileError, match="^data file is corrupt$"):
++            JsonFileStorage(target).load()
++
++        assert target.read_bytes() == raw_bytes
++
++    def test_load_directory_path_raises_cannot_read(self, tmp_path: Path) -> None:
++        folder = tmp_path / "as_dir"
++        folder.mkdir()
++
++        with pytest.raises(DataFileError, match="^cannot read data file$"):
++            JsonFileStorage(folder).load()
++
++    def test_load_permission_error_raises_cannot_read(
++        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
++    ) -> None:
++        target = tmp_path / "tasks.json"
++        target.write_text('{"next_id": 1, "tasks": []}', encoding="utf-8")
++
++        def fail_read(self: Path, *args: object, **kwargs: object) -> str:
++            raise PermissionError("denied")
++
++        monkeypatch.setattr(Path, "read_text", fail_read)
++
++        with pytest.raises(DataFileError, match="^cannot read data file$"):
++            JsonFileStorage(target).load()
++
++
++class TestJsonFileStorageSave:
++    def test_save_creates_parent_directories_and_roundtrips(self, tmp_path: Path) -> None:
++        target = tmp_path / "new" / "sub" / "tasks.json"
++        storage = JsonFileStorage(target)
++        store = StoreData(
++            next_id=2,
++            tasks=[
++                Task(
++                    id=1,
++                    title="Study",
++                    description="Notes",
++                    priority="high",
++                    due_date="2026-12-20",
++                    status="pending",
++                )
++            ],
++        )
++
++        storage.save(store)
++
++        assert target.is_file()
++        loaded = storage.load()
++        assert loaded == store
++
++    def test_save_to_directory_raises_cannot_write(self, tmp_path: Path) -> None:
++        folder = tmp_path / "dir_target"
++        folder.mkdir()
++
++        with pytest.raises(DataFileError, match="^cannot write data file$"):
++            JsonFileStorage(folder).save(StoreData())
++
++    def test_save_when_parent_is_file_raises_cannot_write(self, tmp_path: Path) -> None:
++        blocking_file = tmp_path / "not_a_dir"
++        blocking_file.write_text("x", encoding="utf-8")
++
++        with pytest.raises(DataFileError, match="^cannot write data file$"):
++            JsonFileStorage(blocking_file / "tasks.json").save(StoreData())
++
++    def test_save_failure_leaves_existing_file_unmodified(
++        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
++    ) -> None:
++        target = tmp_path / "tasks.json"
++        original = '{"next_id": 1, "tasks": []}\n'
++        target.write_text(original, encoding="utf-8")
++
++        def fail_replace(src: object, dst: object) -> None:
++            raise PermissionError("read-only")
++
++        monkeypatch.setattr("todo.storage.os.replace", fail_replace)
++
++        with pytest.raises(DataFileError, match="^cannot write data file$"):
++            JsonFileStorage(target).save(StoreData(next_id=2, tasks=[Task(id=1, title="New")]))
++
++        assert target.read_text(encoding="utf-8") == original
++        leftover_tmps = list(tmp_path.glob(".tasks.*.tmp"))
++        assert leftover_tmps == []
