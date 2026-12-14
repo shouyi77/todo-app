@@ -17,18 +17,14 @@ esqueleto, modelos y errores, almacenamiento, servicio,
 importación/exportación, CLI y preparación de Docker. Las ramas
 `feature/*` de la versión inicial se integraron en `develop`.
 
-Resultados que aparecen expresamente: - Paso 1: 102 tests superados. -
-Suite local en `develop`: 174 tests superados. - Aceptación CLI local
-A-01--A-11 y A-13--A-21: 37 comprobaciones, 0 fallos. - Docker no estaba
-disponible durante el primer intento. Posteriormente, el usuario indicó
-que ya estaba instalado y Antigravity reanudó la construcción y las
-pruebas Docker. - El historial recibido termina durante esa segunda
-verificación Docker: no incluye su salida final.
-
-Este historial tampoco acredita por sí solo las releases `v1.0.0` y
-`v1.1.0`, la implementación de RF-25 ni el `push` al repositorio remoto.
-Esas tareas solo deben marcarse como terminadas si se aportan sus
-commits, tags y resultados correspondientes.
+Resultados que aparecen expresamente: 
+- Paso 1: 102 tests superados.
+- Suite local en `develop`: 174 tests superados.
+- Aceptación CLI local A-01--A-11 y A-13--A-21: 37 comprobaciones, 0 fallos.
+- Docker no estaba disponible durante el primer intento. Tras instalarlo, la verificación Docker se completó: `pytest` en contenedor (174 tests, v1.0.0) y aceptación A-01–A-21 con A-12 incluida (36 checks, 0 fallos).
+- Release `v1.0.0`: acreditada (merge `3efaf02` en `main`, tag `v1.0.0`).
+- v1.1 (`delete`, RF-25): implementada en `feature/delete-task` (`d0bcfb1`) y publicada como `v1.1.0` (merge `14b5651` en `main`). Verificada con 182 tests en local y en Docker, y A-22 en local (39 checks) y en Docker (30 checks), 0 fallos.
+- Publicación remota: el repositorio remoto contiene los tags `v1.0.0` y `v1.1.0` y las ramas `main` y `develop`.
 
 ## 2. Evidencias por paso
 
@@ -126,10 +122,19 @@ Desktop, informó de que la imagen se había construido e inició
 `docker run --rm todo-app pytest -v` y las comprobaciones A-01--A-21,
 incluida A-12.
 
-**Estado según el historial recibido:** el fragmento termina mientras se
-ejecutaban esas comprobaciones. No se incluye la salida final, por lo
-que no se debe afirmar que la verificación Docker terminó correctamente
-hasta revisar los archivos de salida reales.
+**Estado final:** la verificación Docker se completó después. `docker run --rm todo-app pytest`: 174 passed (`evidence/03-release/v1.0.0-docker-pytest.txt`). Aceptación en Docker A-01–A-21 + CMD, incluida A-12: 36 checks, 0 fallos (`evidence/03-release/v1.0.0-acceptance-docker.txt`).
+
+### Paso 7 — Release v1.0.0
+
+**Rama:** `release/1.0.0` (commit `9ecbbe5`, solo añade evidencias de Docker). Merge en `main` (`3efaf02`, tag `v1.0.0`) y en `develop` (`bda6f9e`).
+
+**Resultados:** 174 tests en Docker y aceptación A-01–A-21 en Docker, 0 fallos (`evidence/03-release/`).
+
+### Paso 8 — v1.1: `delete <id>` (RF-25)
+
+**Ramas:** `feature/delete-task` (`d0bcfb1` implementación y tests, `a3731ba` evidencias locales), integrada en `develop` (`a4a5845`); `release/1.1.0` (`60c3165`, evidencias Docker), mergeada en `main` (`14b5651`, tag `v1.1.0`) y en `develop` (`da45b05`).
+
+**Resultados:** 182 tests en local y en Docker; A-22 en local (39 checks, A-01–A-11 y A-13–A-22) y en Docker (30 checks, A-01–A-22 + CMD), 0 fallos (`evidence/04-v1.1/`).
 
 ## 3. GitFlow y commits registrados
 
@@ -153,6 +158,17 @@ El historial registra las siguientes integraciones `--no-ff` en
                                                     tests
 
   `feature/docker`          `fd0857d`               Dockerfile y README
+
+  `release/1.0.0 → main`	`3efaf02 (tag v1.0.0)`	release v1.0.0
+  
+  `release/1.0.0 → develop`	`bda6f9e`	vuelta a develop
+  
+  `feature/delete-task`	`a4a5845`	RF-25 y tests
+  
+  `release/1.1.0 → main`	`14b5651 (tag v1.1.0)`	release v1.1.0
+  
+  `release/1.1.0 → develop`	`da45b05`	vuelta a develop
+
   ---------------------------------------------------------------------------
 
 El historial señala que el árbol de trabajo quedó limpio en `fd0857d`.
@@ -183,25 +199,35 @@ posteriores ni la publicación en GitHub.
   Paso 6                  Reintento Docker        Lanzado; salida final
                                                   no incluida en el
                                                   historial
+
+  Paso 6 (reintento)	    pytest en Docker	      174 passed
+
+  Paso 6 (reintento)	    Aceptación Docker A-01–A-21 + CMD	36 checks, 0 fallos
+
+  v1.1	pytest local	182 passed
+  
+  v1.1	pytest en Docker	182 passed
+  
+  v1.1	Aceptación local A-01–A-11, A-13–A-22	39 checks, 0 fallos
+  
+  v1.1	Aceptación Docker A-01–A-22 + CMD	30 checks, 0 fallos
+  
   -----------------------------------------------------------------------
 
 ## 5. Limitaciones y cuestiones que deben quedar documentadas
 
 1.  **Versión de Python:** las pruebas locales iniciales se ejecutaron
     con Python 3.13.1, mientras que los requisitos especificaban Python
-    3.12.
-2.  **Docker:** el primer intento no pudo ejecutarse. Después se reanudó
-    la verificación, pero falta incorporar la salida final del
-    reintento.
-3.  **Independencia de los tests:** parte de los tests se escribieron
+    3.12. Las ejecuciones en Docker usan Python 3.12.
+2.  **Docker:** El primer intento falló por falta de Docker; se repitió
+    y se completó (ver Paso 6)
+4.  **Independencia de los tests:** parte de los tests se escribieron
     junto con la implementación; superar esos tests no demuestra por sí
     solo cobertura exhaustiva de todos los requisitos.
-4.  **Aceptación:** la suite local indicada cubre A-01--A-11 y
-    A-13--A-21. A-12 se reservó para la comprobación de persistencia
-    Docker.
-5.  **Releases posteriores:** este resumen no da por acreditadas
-    `v1.0.0`, RF-25, `v1.1.0` ni su publicación remota, porque no
-    aparecen confirmadas en el historial proporcionado.
+5.  **Aceptación:** la suite local indicada cubre A-01--A-11 y
+    A-13--A-21. A-12 quedó verificada en Docker.
+6. **Recuentos no comparables:** los checks de aceptación en Docker son 36 (v1.0.0) y 30 (v1.1), porque son scripts distintos que agrupan las comprobaciones de otra forma. No miden la misma cosa.
+7. **Codificación:** los ficheros `evidence/04-v1.1/v1.1-pytest-local.txt` y `v1.1-acceptance-local.txt` están en UTF-16, por lo que algunos editores los muestran ilegibles.
 
 ## 6. Conclusión
 
@@ -212,8 +238,4 @@ ramas feature y preparación de Docker. También conserva limitaciones
 reales, como la falta inicial de Docker y la diferencia entre la versión
 local de Python y la versión objetivo.
 
-Para cerrar la trazabilidad, incorporad la salida final de la
-verificación Docker posterior a su instalación y las evidencias de
-cualquier release o funcionalidad posterior que se haya completado. No
-presentéis como terminada ninguna tarea que no esté respaldada por
-commits, tags, resultados de comandos o archivos verificables.
+La trazabilidad queda cerrada: las releases `v1.0.0` y `v1.1.0`, la implementación de `delete` y la verificación Docker están respaldadas por commits, tags y archivos de salida en `evidence/`.
