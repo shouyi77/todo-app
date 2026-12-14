@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
+import json
+from pathlib import Path
 
-from todo.errors import TaskNotFoundError, ValidationError
+from todo.errors import ExportError, ImportError_, TaskNotFoundError, ValidationError
 from todo.models import (
     Task,
     validate_description,
@@ -145,3 +148,62 @@ class TaskService:
             and (clean_priority is None or task.priority == clean_priority)
         ]
         return sorted(filtered, key=_SORT_KEYS[sort_by])
+
+    def export_tasks(self, path: str | Path) -> int:
+        """Export all tasks ordered by ID to a JSON file and return the count."""
+        store = self._storage.load()
+        ordered = sorted(store.tasks, key=lambda task: task.id)
+        payload = [task.to_dict() for task in ordered]
+        serialized = json.dumps(payload, indent=2) + "\n"
+
+        target = Path(path)
+        if target.is_dir():
+            raise ExportError("cannot write export file")
+        try:
+            target.write_text(serialized, encoding="utf-8")
+        except OSError as exc:
+            raise ExportError("cannot write export file") from exc
+        return len(ordered)
+
+    def import_tasks(self, path: str | Path) -> int:
+        """Validate and import all tasks from a JSON list file (all-or-nothing)."""
+        source = Path(path)
+        if source.is_dir():
+            raise ImportError_("cannot read import file")
+
+        try:
+            raw_text = source.read_text(encoding="utf-8")
+        except FileNotFoundError as exc:
+            raise ImportError_("file not found") from exc
+        except UnicodeDecodeError as exc:
+            raise ImportError_("invalid JSON file") from exc
+        except OSError as exc:
+            raise ImportError_("cannot read import file") from exc
+
+        try:
+            payload = json.loads(raw_text)
+        except json.JSONDecodeError as exc:
+            raise ImportError_("invalid JSON file") from exc
+
+        if not isinstance(payload, list):
+            raise ImportError_("invalid JSON file")
+
+        templates: list[Task] = []
+        for index, raw_record in enumerate(payload, start=1):
+            if not isinstance(raw_record, dict):
+                raise ImportError_(f"invalid record {index}: expected object")
+            try:
+                templates.append(Task.from_dict(raw_record, assign_id=1))
+            except ValidationError as exc:
+                raise ImportError_(f"invalid record {index}: {exc}") from exc
+
+        store = self._storage.load()
+        if not templates:
+            return 0
+
+        for template in templates:
+            imported_task = replace(template, id=store.next_id)
+            store.tasks.append(imported_task)
+            store.next_id += 1
+        self._storage.save(store)
+        return len(templates)
