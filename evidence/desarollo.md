@@ -203,37 +203,7 @@ posteriores ni la publicación en GitHub.
     `v1.0.0`, RF-25, `v1.1.0` ni su publicación remota, porque no
     aparecen confirmadas en el historial proporcionado.
 
-## 6. Archivos de evidencia primaria que el historial identifica
-
-Comprobad que existen realmente en el repositorio y conservadlos junto
-con este resumen:
-
--   `evidence/02-steps/step-00-skeleton.md`
--   `evidence/02-steps/step-01-models.md`
--   `evidence/02-steps/step-01-pytest.txt`
--   `evidence/02-steps/step-01-diff.patch`
--   `evidence/02-steps/step-02-storage.md`
--   `evidence/02-steps/step-02-pytest.txt`
--   `evidence/02-steps/step-02-diff.patch`
--   `evidence/02-steps/step-03-service.md`
--   `evidence/02-steps/step-03-pytest.txt`
--   `evidence/02-steps/step-03-diff.patch`
--   `evidence/02-steps/step-04-import-export.md`
--   `evidence/02-steps/step-04-pytest.txt`
--   `evidence/02-steps/step-04-diff.patch`
--   `evidence/02-steps/step-05-cli.md`
--   `evidence/02-steps/step-05-pytest.txt`
--   `evidence/02-steps/step-05-acceptance-local.txt`
--   `evidence/02-steps/step-05-diff.patch`
--   `evidence/02-steps/step-06-docker.md`
--   `evidence/02-steps/step-06-pytest.txt`
--   `evidence/02-steps/step-06-diff.patch`
--   `evidence/02-steps/step-06-docker-attempt.txt`
-
-Los nombres se han extraído del historial facilitado. Verificad su
-presencia y contenido antes de entregar.
-
-## 7. Conclusión
+## 6. Conclusión
 
 La evidencia disponible muestra un desarrollo incremental, modular y
 acompañado de pruebas: configuración del proyecto, modelos,
