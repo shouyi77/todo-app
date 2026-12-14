@@ -21,7 +21,7 @@ DEFAULT_DATA_FILE = "data/tasks.json"
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Construct the CLI argument parser for all v1.0 subcommands."""
+    """Construct the CLI argument parser for all subcommands."""
     parser = argparse.ArgumentParser(prog="todo", description="Personal command-line Todo manager")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
@@ -40,6 +40,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     done_parser = subparsers.add_parser("done", help="Mark a task as done")
     done_parser.add_argument("id", type=int, help="Task ID")
+
+    delete_parser = subparsers.add_parser("delete", help="Delete an existing task")
+    delete_parser.add_argument("id", type=int, help="Task ID")
 
     list_parser = subparsers.add_parser("list", help="List tasks")
     list_parser.add_argument("--status", default=None, help="Filter by status: pending, done")
@@ -87,6 +90,11 @@ def _dispatch(args: argparse.Namespace, service: TaskService) -> int:
     if command == "done":
         task = service.done(args.id)
         print(f"Task {task.id} marked as done")
+        return 0
+
+    if command == "delete":
+        task = service.delete(args.id)
+        print(f"Task {task.id} deleted")
         return 0
 
     if command == "list":
