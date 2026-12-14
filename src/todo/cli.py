@@ -14,7 +14,7 @@ from todo.errors import (
     TaskNotFoundError,
     ValidationError,
 )
-from todo.service import TaskService, _UNSET
+from todo.service import TaskService, UNSET
 from todo.storage import JsonFileStorage
 
 DEFAULT_DATA_FILE = "data/tasks.json"
@@ -79,10 +79,10 @@ def _dispatch(args: argparse.Namespace, service: TaskService) -> int:
     if command == "edit":
         task = service.edit(
             args.id,
-            title=getattr(args, "title", _UNSET),
-            description=getattr(args, "description", _UNSET),
-            priority=getattr(args, "priority", _UNSET),
-            due_date=getattr(args, "due", _UNSET),
+            title=getattr(args, "title", UNSET),
+            description=getattr(args, "description", UNSET),
+            priority=getattr(args, "priority", UNSET),
+            due_date=getattr(args, "due", UNSET),
         )
         print(f"Task {task.id} updated")
         return 0

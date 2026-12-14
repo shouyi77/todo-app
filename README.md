@@ -32,7 +32,26 @@ python -m todo done 1
 python -m todo list --status done --sort priority
 python -m todo export out.json
 python -m todo import out.json
+python -m todo delete 1
 ```
+
+## Deleting tasks
+
+`delete <id>` permanently removes a task and prints `Task <id> deleted`.
+
+```bash
+python -m todo add "Temporary"
+python -m todo delete 1
+python -m todo list
+```
+
+Notes:
+
+- Deleted IDs are never reused. The `next_id` counter does not go back, so after deleting task 2 of 2, the next `add` creates task 3.
+- `delete 99` (an ID that does not exist) fails with `Error: task 99 not found` (exit code `1`).
+- `delete 0` or a negative ID fails with `Error: invalid id` (exit code `1`).
+- A non-numeric ID (e.g. `delete abc`) is an `argparse` usage error (exit code `2`).
+- Deletion cannot be undone. Use `export` first if you want a backup.
 
 ## Docker Build, Run, and Test
 
@@ -52,6 +71,7 @@ Run the CLI with a persistent named volume (`TODO_DATA_FILE=/data/tasks.json` is
 
 ```bash
 docker run --rm -v todo-data:/data todo-app python -m todo add "Study" --priority high --due 2026-12-20
+docker run --rm -v todo-data:/data todo-app python -m todo delete 1
 docker run --rm -v todo-data:/data todo-app python -m todo list
 ```
 

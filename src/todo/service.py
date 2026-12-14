@@ -19,7 +19,7 @@ from todo.models import (
 )
 from todo.storage import Storage, StoreData
 
-_UNSET = object()
+UNSET = object()
 
 _PRIORITY_RANK: dict[str, int] = {"high": 0, "medium": 1, "low": 2}
 _SORT_KEYS: dict[str, Callable[[Task], tuple[object, ...]]] = {
@@ -75,42 +75,42 @@ class TaskService:
         self,
         task_id: int,
         *,
-        title: object = _UNSET,
-        description: object = _UNSET,
-        priority: object = _UNSET,
-        due_date: object = _UNSET,
+        title: object = UNSET,
+        description: object = UNSET,
+        priority: object = UNSET,
+        due_date: object = UNSET,
     ) -> Task:
         """Update selected fields on an existing task and persist changes."""
         valid_id = validate_id(task_id)
         if (
-            title is _UNSET
-            and description is _UNSET
-            and priority is _UNSET
-            and due_date is _UNSET
+            title is UNSET
+            and description is UNSET
+            and priority is UNSET
+            and due_date is UNSET
         ):
             raise ValidationError("nothing to edit")
 
-        new_title = validate_title(title) if title is not _UNSET else _UNSET
+        new_title = validate_title(title) if title is not UNSET else UNSET
         new_description = (
-            validate_description(description) if description is not _UNSET else _UNSET
+            validate_description(description) if description is not UNSET else UNSET
         )
-        new_priority = validate_priority(priority) if priority is not _UNSET else _UNSET
+        new_priority = validate_priority(priority) if priority is not UNSET else UNSET
         new_due_date = (
             validate_due_date(due_date, allow_clear=True)
-            if due_date is not _UNSET
-            else _UNSET
+            if due_date is not UNSET
+            else UNSET
         )
 
         store = self._storage.load()
         task = _find_task(store, valid_id)
 
-        if new_title is not _UNSET:
+        if new_title is not UNSET:
             task.title = new_title  # type: ignore[assignment]
-        if new_description is not _UNSET:
+        if new_description is not UNSET:
             task.description = new_description  # type: ignore[assignment]
-        if new_priority is not _UNSET:
+        if new_priority is not UNSET:
             task.priority = new_priority  # type: ignore[assignment]
-        if new_due_date is not _UNSET:
+        if new_due_date is not UNSET:
             task.due_date = new_due_date  # type: ignore[assignment]
 
         self._storage.save(store)

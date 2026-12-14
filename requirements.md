@@ -25,6 +25,7 @@ saved locally between runs. Single user, no network.
 | `add` | `<title>` | `--description`, `--priority`, `--due` |
 | `edit` | `<id>` | `--title`, `--description`, `--priority`, `--due` |
 | `done` | `<id>` | none |
+| `delete` | `<id>` | none |
 | `list` | none | `--status`, `--priority`, `--sort` (`id`, `priority`, `due`) |
 | `export` | `<path>` | none |
 | `import` | `<path>` | none |
@@ -147,7 +148,7 @@ Assume a new data file (no file exists) unless stated.
 - Location: `TODO_DATA_FILE`; default `data/tasks.json`; `/data/tasks.json` in Docker with a named volume.
 
 ## 8. Out of scope (v1.0)
-- Deleting tasks (planned for v1.1).
+- Deleting tasks (added in v1.1, see section 9).
 - Multiple users, accounts, cloud sync, reminders or notifications.
 - Graphical or web interface.
 - Recurring tasks, tags, subtasks.
@@ -155,6 +156,7 @@ Assume a new data file (no file exists) unless stated.
 - Concurrent access by several processes.
 
 ## 9. Planned change after release (v1.1 GitFlow exercise)
+Status: implemented in `feature/delete-task` and released as `v1.1.0`; verified locally and in Docker (A-22 plus regression of A-01 to A-21).
 - RF-25 (v1.1): `delete <id>` removes a task and prints `Task <id> deleted`;
   an id `<= 0` fails as in RF-12a, and a missing id fails as in RF-12. The `next_id` counter does not go back.
 - A-22 (v1.1): With tasks 1 and 2, `delete 2` and then `add "C"` creates task 3, not 2.
