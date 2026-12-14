@@ -79,6 +79,42 @@ class TestCliCommands:
         lines = capsys.readouterr().out.strip().splitlines()
         assert [line.split(" | ")[0] for line in lines] == ["1", "2", "3", "4"]
 
+    def test_delete_persists_removal_and_keeps_next_id(
+        self, data_file: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        assert main(["add", "One"]) == 0
+        assert main(["add", "Two"]) == 0
+        capsys.readouterr()
+
+        assert main(["delete", "2"]) == 0
+        assert capsys.readouterr().out.strip() == "Task 2 deleted"
+
+        payload = json.loads(data_file.read_text(encoding="utf-8"))
+        assert [t["id"] for t in payload["tasks"]] == [1]
+        assert payload["next_id"] == 3
+
+        assert main(["add", "C"]) == 0
+        assert capsys.readouterr().out.strip() == "Created task 3"
+
+        assert main(["list"]) == 0
+        lines = capsys.readouterr().out.strip().splitlines()
+        assert lines == [
+            "1 | pending | medium | - | One",
+            "3 | pending | medium | - | C",
+        ]
+
+        assert main(["delete", "2"]) == 1
+        assert capsys.readouterr().err.strip() == "Error: task 2 not found"
+
+        assert main(["delete", "1"]) == 0
+        assert main(["delete", "3"]) == 0
+        capsys.readouterr()
+
+        assert main(["list"]) == 0
+        assert capsys.readouterr().out.strip() == "No tasks found"
+        payload_after = json.loads(data_file.read_text(encoding="utf-8"))
+        assert payload_after == {"next_id": 4, "tasks": []}
+
     @pytest.mark.parametrize(
         ("argv", "expected_err"),
         [
@@ -89,6 +125,9 @@ class TestCliCommands:
             (["edit", "0", "--title", "X"], "Error: invalid id"),
             (["done", "-1"], "Error: invalid id"),
             (["done", "99"], "Error: task 99 not found"),
+            (["delete", "0"], "Error: invalid id"),
+            (["delete", "-1"], "Error: invalid id"),
+            (["delete", "99"], "Error: task 99 not found"),
             (["list", "--status", "blocked"], "Error: invalid status"),
             (["import", "missing-file.json"], "Error: file not found"),
         ],
@@ -111,6 +150,8 @@ class TestCliCommands:
             [],
             ["unknown"],
             ["done", "abc"],
+            ["delete", "abc"],
+            ["delete"],
             ["list", "--sort", "title"],
             ["add"],
         ],

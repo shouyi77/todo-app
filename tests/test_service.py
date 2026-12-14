@@ -154,6 +154,54 @@ class TestTaskServiceDone:
             TaskService(empty_storage).done(99)
 
 
+class TestTaskServiceDelete:
+    def test_delete_removes_task_and_preserves_next_id(self) -> None:
+        storage = FakeStorage(
+            StoreData(
+                next_id=3,
+                tasks=[
+                    Task(id=1, title="One"),
+                    Task(id=2, title="Two"),
+                ],
+            )
+        )
+        service = TaskService(storage)
+
+        deleted = service.delete(2)
+        assert deleted.id == 2
+        assert storage.save_calls == 1
+
+        persisted = storage.load()
+        assert [t.id for t in persisted.tasks] == [1]
+        assert persisted.next_id == 3
+
+        created = service.add("C")
+        assert created.id == 3
+        assert storage.load().next_id == 4
+
+    def test_delete_invalid_id_runs_before_load_and_missing_raises_not_found(self) -> None:
+        failing_storage = FakeStorage(load_error=DataFileError("data file is corrupt"))
+        failing_service = TaskService(failing_storage)
+        with pytest.raises(ValidationError, match="^invalid id$"):
+            failing_service.delete(0)
+        with pytest.raises(ValidationError, match="^invalid id$"):
+            failing_service.delete(-1)
+        assert failing_storage.load_calls == 0
+        assert failing_storage.save_calls == 0
+
+        storage = FakeStorage(StoreData(next_id=2, tasks=[Task(id=1, title="One")]))
+        service = TaskService(storage)
+        with pytest.raises(TaskNotFoundError, match="^task 99 not found$"):
+            service.delete(99)
+        assert storage.save_calls == 0
+
+        service.delete(1)
+        assert storage.save_calls == 1
+        with pytest.raises(TaskNotFoundError, match="^task 1 not found$"):
+            service.delete(1)
+        assert storage.save_calls == 1
+
+
 class TestTaskServiceList:
     def test_list_filters_and_sorting_with_id_tie_breakers(self) -> None:
         storage = FakeStorage(

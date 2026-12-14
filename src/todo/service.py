@@ -127,6 +127,15 @@ class TaskService:
             self._storage.save(store)
         return task
 
+    def delete(self, task_id: int) -> Task:
+        """Remove an existing task without decrementing next_id."""
+        valid_id = validate_id(task_id)
+        store = self._storage.load()
+        task = _find_task(store, valid_id)
+        store.tasks.remove(task)
+        self._storage.save(store)
+        return task
+
     def list_tasks(
         self,
         *,
