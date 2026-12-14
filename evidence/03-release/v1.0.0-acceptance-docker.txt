@@ -1,0 +1,37 @@
+﻿[PASS] CMD --help | rc=0
+[PASS] A-01 | add Study | rc=0 out='Created task 1'
+[PASS] A-01 | list | out='1 | pending | high | 2026-12-20 | Study'
+[PASS] A-02 | add trimmed | out='Created task 1'
+[PASS] A-02 | list | out='1 | pending | medium | - | Read'
+[PASS] A-03 | add empty | rc=1 err='Error: title is required'
+[PASS] A-03 | list | out='No tasks found'
+[PASS] A-04 | invalid due | rc=1 err='Error: invalid due date'
+[PASS] A-05 | done 1 | out='Task 1 marked as done'
+[PASS] A-05 | list done | out='1 | done | high | 2026-12-20 | Study'
+[PASS] A-05 | list pending | out='No tasks found'
+[PASS] A-06 | edit 1 | out='Task 1 updated'
+[PASS] A-06 | list | out='1 | pending | high | 2026-12-20 | Study HPI'
+[PASS] A-07 | done 99 | rc=1 err='Error: task 99 not found'
+[PASS] A-08 | sort priority | ids=['2', '3', '1']
+[PASS] A-08 | sort due | ids=['3', '1', '2']
+[PASS] A-09 | corrupt file | rc=3 err='Error: data file is corrupt'
+[PASS] A-09 | file unchanged
+[PASS] A-10 | export | out='Exported 2 tasks'
+[PASS] A-10 | import | out='Imported 2 tasks'
+[PASS] A-10 | list imported | out='1 | pending | medium | - | One\n2 | pending | high | - | Two'
+[PASS] A-11 | import bad record 2 | rc=1 err='Error: invalid record 2: title is required'
+[PASS] A-11 | list unchanged | out='1 | pending | medium | - | Existing'
+[PASS] A-12 | container 1 add | rc=0 out='Created task 1'
+[PASS] A-12 | container 2 list | rc=0 out='1 | pending | high | - | Persist Docker'
+[PASS] A-13 | edit 1 nothing | rc=1 err='Error: nothing to edit'
+[PASS] A-13 | unchanged
+[PASS] A-14 | done 1 twice | out='Task 1 marked as done'
+[PASS] A-14 | list done
+[PASS] A-15 & A-16 | missing & nested dirs | out="0 'No tasks found' False 0 'Created task 1' True 0 True"
+[PASS] A-17 | 101-char title | rc=1 err='Error: title too long'
+[PASS] A-18 | invalid priority | rc=1 err='Error: invalid priority'
+[PASS] A-19 | filter pending+high | out='2 | pending | high | - | T2'
+[PASS] A-20 | invalid status filter | rc=1 err='Error: invalid status'
+[PASS] A-21 | import ignores id=1 | out='Imported 1 tasks'
+[PASS] A-21 | task 3 created | last='3 | pending | medium | - | Three'
+Docker acceptance checks (A-01..A-21 + CMD): 36 checks, 0 failures
