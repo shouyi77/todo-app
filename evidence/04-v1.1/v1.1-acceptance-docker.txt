@@ -1,0 +1,31 @@
+﻿[PASS] CMD --help | rc=0
+[PASS] A-12 | container 1 add A | rc=0 out='Created task 1'
+[PASS] A-12 | container 2 add B | rc=0 out='Created task 2'
+[PASS] A-22 | container 3 delete 2 | rc=0 out='Task 2 deleted'
+[PASS] A-22 | container 4 add C -> task 3 | rc=0 out='Created task 3'
+[PASS] A-12+A-22 | container 5 list | out='1 | pending | medium | - | Persist A\n3 | pending | medium | - | C'
+[PASS] RF-25 | delete 2 again -> not found | rc=1 err='Error: task 2 not found'
+[PASS] RF-25 | delete 0 -> invalid id | rc=1 err='Error: invalid id'
+[PASS] RF-25 | delete abc -> exit 2 | rc=2
+[PASS] A-01
+[PASS] A-05
+[PASS] A-06
+[PASS] A-13
+[PASS] A-14
+[PASS] A-02
+[PASS] A-03
+[PASS] A-04
+[PASS] A-07
+[PASS] A-17
+[PASS] A-18
+[PASS] A-20
+[PASS] A-08
+[PASS] A-09
+[PASS] A-10
+[PASS] A-21
+[PASS] A-11
+[PASS] A-15
+[PASS] A-16
+[PASS] A-19
+[PASS] A-22
+Docker acceptance checks (A-01..A-22 + CMD): 30 checks, 0 failures
