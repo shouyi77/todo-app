@@ -1,0 +1,38 @@
+[PASS] A-01 | add Study | rc=0 (exp 0) | stdout='Created task 1' | stderr=''
+[PASS] A-01 | list | rc=0 (exp 0) | stdout='1 | pending | high | 2026-12-20 | Study' | stderr=''
+[PASS] A-02 | add trimmed | rc=0 (exp 0) | stdout='Created task 1' | stderr=''
+[PASS] A-02 | list | rc=0 (exp 0) | stdout='1 | pending | medium | - | Read' | stderr=''
+[PASS] A-03 | add empty | rc=1 (exp 1) | stdout='' | stderr='Error: title is required'
+[PASS] A-03 | list | rc=0 (exp 0) | stdout='No tasks found' | stderr=''
+[PASS] A-04 | invalid due | rc=1 (exp 1) | stdout='' | stderr='Error: invalid due date'
+[PASS] A-05 | done 1 | rc=0 (exp 0) | stdout='Task 1 marked as done' | stderr=''
+[PASS] A-05 | list --status done | rc=0 (exp 0) | stdout='1 | done | high | 2026-12-20 | Study' | stderr=''
+[PASS] A-05 | list --status pending | rc=0 (exp 0) | stdout='No tasks found' | stderr=''
+[PASS] A-06 | edit 1 title | rc=0 (exp 0) | stdout='Task 1 updated' | stderr=''
+[PASS] A-06 | list | rc=0 (exp 0) | stdout='1 | pending | high | 2026-12-20 | Study HPI' | stderr=''
+[PASS] A-07 | done 99 | rc=1 (exp 1) | stdout='' | stderr='Error: task 99 not found'
+[PASS] A-08 | sort priority | ids=['2', '3', '1']
+[PASS] A-08 | sort due | ids=['3', '1', '2']
+[PASS] A-09 | corrupt file | rc=3 (exp 3) | stdout='' | stderr='Error: data file is corrupt'
+[PASS] A-09 | file unchanged | '{broken'
+[PASS] A-10 | export | rc=0 (exp 0) | stdout='Exported 2 tasks' | stderr=''
+[PASS] A-10 | import | rc=0 (exp 0) | stdout='Imported 2 tasks' | stderr=''
+[PASS] A-10 | list imported | stdout='1 | pending | medium | - | One\n2 | pending | high | - | Two'
+[PASS] A-11 | import bad record 2 | rc=1 (exp 1) | stdout='' | stderr='Error: invalid record 2: title is required'
+[PASS] A-11 | list unchanged | rc=0 (exp 0) | stdout='1 | pending | medium | - | Existing' | stderr=''
+[PASS] A-13 | edit 1 nothing | rc=1 (exp 1) | stdout='' | stderr='Error: nothing to edit'
+[PASS] A-14 | done 1 twice | rc=0 (exp 0) | stdout='Task 1 marked as done' | stderr=''
+[PASS] A-15 | list missing file | rc=0 (exp 0) | stdout='No tasks found' | stderr=''
+[PASS] A-15 | file not created on list | exists=False
+[PASS] A-15 | add A | rc=0 (exp 0) | stdout='Created task 1' | stderr=''
+[PASS] A-15 | file exists after add | exists=True
+[PASS] A-16 | add creates nested dirs | rc=0 (exp 0) | stdout='Created task 1' | stderr=''
+[PASS] A-16 | nested file exists | exists=True
+[PASS] A-17 | 101-char title | rc=1 (exp 1) | stdout='' | stderr='Error: title too long'
+[PASS] A-17 | nothing saved | exists=False
+[PASS] A-18 | invalid priority | rc=1 (exp 1) | stdout='' | stderr='Error: invalid priority'
+[PASS] A-19 | filter pending+high | rc=0 (exp 0) | stdout='2 | pending | high | - | T2' | stderr=''
+[PASS] A-20 | invalid status filter | rc=1 (exp 1) | stdout='' | stderr='Error: invalid status'
+[PASS] A-21 | import ignores id=1 | rc=0 (exp 0) | stdout='Imported 1 tasks' | stderr=''
+[PASS] A-21 | task 3 created | last_line='3 | pending | medium | - | Three'
+Local acceptance checks (A-01..A-11, A-13..A-21): 37 checks, 0 failures

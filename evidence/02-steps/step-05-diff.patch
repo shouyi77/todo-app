@@ -1,0 +1,328 @@
+﻿diff --git a/src/todo/__main__.py b/src/todo/__main__.py
+index 4a849f3..f6dba37 100644
+--- a/src/todo/__main__.py
++++ b/src/todo/__main__.py
+@@ -1,10 +1,6 @@
+ """Entry point for `python -m todo`."""
+ 
+-
+-def main() -> int:
+-    """Placeholder entry point until the CLI module is implemented."""
+-    return 0
+-
++from todo.cli import main
+ 
+ if __name__ == "__main__":
+     raise SystemExit(main())
+diff --git a/src/todo/cli.py b/src/todo/cli.py
+new file mode 100644
+index 0000000..ea6e1c0
+--- /dev/null
++++ b/src/todo/cli.py
+@@ -0,0 +1,138 @@
++"""CLI composition root and argparse interface for Todo CLI."""
++
++from __future__ import annotations
++
++import argparse
++from collections.abc import Sequence
++import os
++import sys
++
++from todo.errors import (
++    DataFileError,
++    ExportError,
++    ImportError_,
++    TaskNotFoundError,
++    ValidationError,
++)
++from todo.service import TaskService, _UNSET
++from todo.storage import JsonFileStorage
++
++DEFAULT_DATA_FILE = "data/tasks.json"
++
++
++def build_parser() -> argparse.ArgumentParser:
++    """Construct the CLI argument parser for all v1.0 subcommands."""
++    parser = argparse.ArgumentParser(prog="todo", description="Personal command-line Todo manager")
++    subparsers = parser.add_subparsers(dest="command", required=True)
++
++    add_parser = subparsers.add_parser("add", help="Create a new task")
++    add_parser.add_argument("title", help="Task title")
++    add_parser.add_argument("--description", default="", help="Optional description")
++    add_parser.add_argument("--priority", default="medium", help="Priority: low, medium, high")
++    add_parser.add_argument("--due", default=None, help="Due date in YYYY-MM-DD format")
++
++    edit_parser = subparsers.add_parser("edit", help="Edit an existing task")
++    edit_parser.add_argument("id", type=int, help="Task ID")
++    edit_parser.add_argument("--title", default=argparse.SUPPRESS, help="New title")
++    edit_parser.add_argument("--description", default=argparse.SUPPRESS, help="New description")
++    edit_parser.add_argument("--priority", default=argparse.SUPPRESS, help="New priority")
++    edit_parser.add_argument("--due", default=argparse.SUPPRESS, help="New due date or ''/'none'")
++
++    done_parser = subparsers.add_parser("done", help="Mark a task as done")
++    done_parser.add_argument("id", type=int, help="Task ID")
++
++    list_parser = subparsers.add_parser("list", help="List tasks")
++    list_parser.add_argument("--status", default=None, help="Filter by status: pending, done")
++    list_parser.add_argument("--priority", default=None, help="Filter by priority: low, medium, high")
++    list_parser.add_argument(
++        "--sort",
++        default="id",
++        choices=("id", "priority", "due"),
++        help="Sort order: id, priority, due",
++    )
++
++    export_parser = subparsers.add_parser("export", help="Export tasks to a JSON file")
++    export_parser.add_argument("path", help="Destination JSON file path")
++
++    import_parser = subparsers.add_parser("import", help="Import tasks from a JSON file")
++    import_parser.add_argument("path", help="Source JSON file path")
++
++    return parser
++
++
++def _dispatch(args: argparse.Namespace, service: TaskService) -> int:
++    """Execute the parsed subcommand against TaskService and print output."""
++    command = args.command
++    if command == "add":
++        task = service.add(
++            args.title,
++            description=args.description,
++            priority=args.priority,
++            due_date=args.due,
++        )
++        print(f"Created task {task.id}")
++        return 0
++
++    if command == "edit":
++        task = service.edit(
++            args.id,
++            title=getattr(args, "title", _UNSET),
++            description=getattr(args, "description", _UNSET),
++            priority=getattr(args, "priority", _UNSET),
++            due_date=getattr(args, "due", _UNSET),
++        )
++        print(f"Task {task.id} updated")
++        return 0
++
++    if command == "done":
++        task = service.done(args.id)
++        print(f"Task {task.id} marked as done")
++        return 0
++
++    if command == "list":
++        tasks = service.list_tasks(
++            status=args.status,
++            priority=args.priority,
++            sort_by=args.sort,
++        )
++        if not tasks:
++            print("No tasks found")
++            return 0
++        for task in tasks:
++            due = task.due_date if task.due_date is not None else "-"
++            print(f"{task.id} | {task.status} | {task.priority} | {due} | {task.title}")
++        return 0
++
++    if command == "export":
++        count = service.export_tasks(args.path)
++        print(f"Exported {count} tasks")
++        return 0
++
++    if command == "import":
++        count = service.import_tasks(args.path)
++        print(f"Imported {count} tasks")
++        return 0
++
++    return 2
++
++
++def main(argv: Sequence[str] | None = None) -> int:
++    """CLI entry point returning exit codes 0, 1, 2, or 3."""
++    parser = build_parser()
++    try:
++        args = parser.parse_args(list(argv) if argv is not None else None)
++    except SystemExit as exc:
++        return exc.code if isinstance(exc.code, int) else 2
++
++    data_file = os.environ.get("TODO_DATA_FILE") or DEFAULT_DATA_FILE
++    storage = JsonFileStorage(data_file)
++    service = TaskService(storage)
++
++    try:
++        return _dispatch(args, service)
++    except (ValidationError, TaskNotFoundError, ImportError_, ExportError) as exc:
++        print(f"Error: {exc}", file=sys.stderr)
++        return 1
++    except DataFileError as exc:
++        print(f"Error: {exc}", file=sys.stderr)
++        return 3
+diff --git a/tests/test_cli.py b/tests/test_cli.py
+new file mode 100644
+index 0000000..fa7bb26
+--- /dev/null
++++ b/tests/test_cli.py
+@@ -0,0 +1,162 @@
++"""CLI and subprocess smoke tests for todo.cli and python -m todo."""
++
++import json
++import os
++from pathlib import Path
++import subprocess
++import sys
++
++import pytest
++
++from todo.cli import main
++
++
++@pytest.fixture
++def data_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
++    path = tmp_path / "data" / "tasks.json"
++    monkeypatch.setenv("TODO_DATA_FILE", str(path))
++    return path
++
++
++class TestCliCommands:
++    def test_add_list_edit_done_flow(
++        self, data_file: Path, capsys: pytest.CaptureFixture[str]
++    ) -> None:
++        assert main(["list"]) == 0
++        assert capsys.readouterr().out.strip() == "No tasks found"
++        assert not data_file.exists()
++
++        assert main(["add", "  Study  ", "--description", "HPI", "--priority", "HIGH", "--due", "2026-12-20"]) == 0
++        assert capsys.readouterr().out.strip() == "Created task 1"
++        assert data_file.is_file()
++
++        assert main(["list"]) == 0
++        assert capsys.readouterr().out.strip() == "1 | pending | high | 2026-12-20 | Study"
++
++        assert main(["edit", "1", "--title", "Study HPI", "--due", "NONE"]) == 0
++        assert capsys.readouterr().out.strip() == "Task 1 updated"
++
++        assert main(["done", "1"]) == 0
++        assert capsys.readouterr().out.strip() == "Task 1 marked as done"
++
++        assert main(["done", "1"]) == 0
++        assert capsys.readouterr().out.strip() == "Task 1 marked as done"
++
++        assert main(["list", "--status", "done"]) == 0
++        assert capsys.readouterr().out.strip() == "1 | done | high | - | Study HPI"
++
++    def test_list_filter_and_sort(
++        self, data_file: Path, capsys: pytest.CaptureFixture[str]
++    ) -> None:
++        assert main(["add", "T1", "--priority", "low", "--due", "2026-12-25"]) == 0
++        assert main(["add", "T2", "--priority", "high"]) == 0
++        assert main(["add", "T3", "--priority", "medium", "--due", "2026-12-01"]) == 0
++        capsys.readouterr()
++
++        assert main(["list", "--sort", "priority"]) == 0
++        lines = capsys.readouterr().out.strip().splitlines()
++        assert [line.split(" | ")[0] for line in lines] == ["2", "3", "1"]
++
++        assert main(["list", "--sort", "due"]) == 0
++        lines = capsys.readouterr().out.strip().splitlines()
++        assert [line.split(" | ")[0] for line in lines] == ["3", "1", "2"]
++
++    def test_export_and_import_cli(
++        self, tmp_path: Path, data_file: Path, capsys: pytest.CaptureFixture[str]
++    ) -> None:
++        assert main(["add", "One"]) == 0
++        assert main(["add", "Two", "--priority", "high"]) == 0
++        capsys.readouterr()
++
++        out_path = tmp_path / "export.json"
++        assert main(["export", str(out_path)]) == 0
++        assert capsys.readouterr().out.strip() == "Exported 2 tasks"
++
++        assert main(["import", str(out_path)]) == 0
++        assert capsys.readouterr().out.strip() == "Imported 2 tasks"
++
++        assert main(["list"]) == 0
++        lines = capsys.readouterr().out.strip().splitlines()
++        assert [line.split(" | ")[0] for line in lines] == ["1", "2", "3", "4"]
++
++    @pytest.mark.parametrize(
++        ("argv", "expected_err"),
++        [
++            (["add", ""], "Error: title is required"),
++            (["add", "X", "--priority", "urgent"], "Error: invalid priority"),
++            (["add", "X", "--due", "2026-02-30"], "Error: invalid due date"),
++            (["edit", "1"], "Error: nothing to edit"),
++            (["edit", "0", "--title", "X"], "Error: invalid id"),
++            (["done", "-1"], "Error: invalid id"),
++            (["done", "99"], "Error: task 99 not found"),
++            (["list", "--status", "blocked"], "Error: invalid status"),
++            (["import", "missing-file.json"], "Error: file not found"),
++        ],
++    )
++    def test_exit_code_1_user_errors(
++        self,
++        data_file: Path,
++        capsys: pytest.CaptureFixture[str],
++        argv: list[str],
++        expected_err: str,
++    ) -> None:
++        code = main(argv)
++        captured = capsys.readouterr()
++        assert code == 1
++        assert captured.err.strip() == expected_err
++
++    @pytest.mark.parametrize(
++        "argv",
++        [
++            [],
++            ["unknown"],
++            ["done", "abc"],
++            ["list", "--sort", "title"],
++            ["add"],
++        ],
++    )
++    def test_exit_code_2_usage_errors(
++        self, data_file: Path, capsys: pytest.CaptureFixture[str], argv: list[str]
++    ) -> None:
++        code = main(argv)
++        captured = capsys.readouterr()
++        assert code == 2
++        assert captured.err.strip() != ""
++
++    def test_exit_code_3_on_corrupt_data_file(
++        self, data_file: Path, capsys: pytest.CaptureFixture[str]
++    ) -> None:
++        data_file.parent.mkdir(parents=True, exist_ok=True)
++        data_file.write_text("{broken", encoding="utf-8")
++
++        code = main(["list"])
++        captured = capsys.readouterr()
++        assert code == 3
++        assert captured.err.strip() == "Error: data file is corrupt"
++        assert data_file.read_text(encoding="utf-8") == "{broken"
++
++    def test_subprocess_python_m_todo_smoke(self, tmp_path: Path) -> None:
++        db = tmp_path / "smoke.json"
++        env = os.environ.copy()
++        env["TODO_DATA_FILE"] = str(db)
++
++        res_add = subprocess.run(
++            [sys.executable, "-m", "todo", "add", "Smoke"],
++            env=env,
++            capture_output=True,
++            text=True,
++            check=False,
++        )
++        assert res_add.returncode == 0
++        assert res_add.stdout.strip() == "Created task 1"
++
++        res_list = subprocess.run(
++            [sys.executable, "-m", "todo", "list"],
++            env=env,
++            capture_output=True,
++            text=True,
++            check=False,
++        )
++        assert res_list.returncode == 0
++        assert res_list.stdout.strip() == "1 | pending | medium | - | Smoke"
++        assert json.loads(db.read_text(encoding="utf-8"))["next_id"] == 2
