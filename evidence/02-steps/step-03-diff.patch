@@ -1,0 +1,347 @@
+﻿diff --git a/src/todo/service.py b/src/todo/service.py
+new file mode 100644
+index 0000000..d27e72f
+--- /dev/null
++++ b/src/todo/service.py
+@@ -0,0 +1,147 @@
++"""Application service layer for task operations."""
++
++from __future__ import annotations
++
++from collections.abc import Callable
++
++from todo.errors import TaskNotFoundError, ValidationError
++from todo.models import (
++    Task,
++    validate_description,
++    validate_due_date,
++    validate_id,
++    validate_priority,
++    validate_status,
++    validate_title,
++)
++from todo.storage import Storage, StoreData
++
++_UNSET = object()
++
++_PRIORITY_RANK: dict[str, int] = {"high": 0, "medium": 1, "low": 2}
++_SORT_KEYS: dict[str, Callable[[Task], tuple[object, ...]]] = {
++    "id": lambda task: (task.id,),
++    "priority": lambda task: (_PRIORITY_RANK[task.priority], task.id),
++    "due": lambda task: (task.due_date is None, task.due_date or "", task.id),
++}
++
++
++def _find_task(store: StoreData, task_id: int) -> Task:
++    """Return task matching task_id or raise TaskNotFoundError."""
++    for task in store.tasks:
++        if task.id == task_id:
++            return task
++    raise TaskNotFoundError(f"task {task_id} not found")
++
++
++class TaskService:
++    """Orchestrates task management operations against an abstract Storage."""
++
++    def __init__(self, storage: Storage) -> None:
++        self._storage = storage
++
++    def add(
++        self,
++        title: str,
++        *,
++        description: str = "",
++        priority: str = "medium",
++        due_date: str | None = None,
++    ) -> Task:
++        """Create and persist a new pending task with the next available ID."""
++        clean_title = validate_title(title)
++        clean_description = validate_description(description)
++        clean_priority = validate_priority(priority)
++        clean_due_date = validate_due_date(due_date)
++
++        store = self._storage.load()
++        task = Task(
++            id=store.next_id,
++            title=clean_title,
++            description=clean_description,
++            priority=clean_priority,
++            due_date=clean_due_date,
++            status="pending",
++        )
++        store.tasks.append(task)
++        store.next_id += 1
++        self._storage.save(store)
++        return task
++
++    def edit(
++        self,
++        task_id: int,
++        *,
++        title: object = _UNSET,
++        description: object = _UNSET,
++        priority: object = _UNSET,
++        due_date: object = _UNSET,
++    ) -> Task:
++        """Update selected fields on an existing task and persist changes."""
++        valid_id = validate_id(task_id)
++        if (
++            title is _UNSET
++            and description is _UNSET
++            and priority is _UNSET
++            and due_date is _UNSET
++        ):
++            raise ValidationError("nothing to edit")
++
++        new_title = validate_title(title) if title is not _UNSET else _UNSET
++        new_description = (
++            validate_description(description) if description is not _UNSET else _UNSET
++        )
++        new_priority = validate_priority(priority) if priority is not _UNSET else _UNSET
++        new_due_date = (
++            validate_due_date(due_date, allow_clear=True)
++            if due_date is not _UNSET
++            else _UNSET
++        )
++
++        store = self._storage.load()
++        task = _find_task(store, valid_id)
++
++        if new_title is not _UNSET:
++            task.title = new_title  # type: ignore[assignment]
++        if new_description is not _UNSET:
++            task.description = new_description  # type: ignore[assignment]
++        if new_priority is not _UNSET:
++            task.priority = new_priority  # type: ignore[assignment]
++        if new_due_date is not _UNSET:
++            task.due_date = new_due_date  # type: ignore[assignment]
++
++        self._storage.save(store)
++        return task
++
++    def done(self, task_id: int) -> Task:
++        """Mark an existing task as done (idempotent if already done)."""
++        valid_id = validate_id(task_id)
++        store = self._storage.load()
++        task = _find_task(store, valid_id)
++
++        if task.status != "done":
++            task.status = "done"
++            self._storage.save(store)
++        return task
++
++    def list_tasks(
++        self,
++        *,
++        status: str | None = None,
++        priority: str | None = None,
++        sort_by: str = "id",
++    ) -> list[Task]:
++        """Return tasks filtered by optional status/priority and sorted by sort_by."""
++        clean_status = validate_status(status) if status is not None else None
++        clean_priority = validate_priority(priority) if priority is not None else None
++        if sort_by not in _SORT_KEYS:
++            raise ValidationError("invalid sort")
++
++        store = self._storage.load()
++        filtered = [
++            task
++            for task in store.tasks
++            if (clean_status is None or task.status == clean_status)
++            and (clean_priority is None or task.priority == clean_priority)
++        ]
++        return sorted(filtered, key=_SORT_KEYS[sort_by])
+diff --git a/tests/test_service.py b/tests/test_service.py
+new file mode 100644
+index 0000000..72d4188
+--- /dev/null
++++ b/tests/test_service.py
+@@ -0,0 +1,188 @@
++"""Unit tests for TaskService core operations using an in-memory fake Storage."""
++
++from dataclasses import replace
++
++import pytest
++
++from todo.errors import DataFileError, TaskNotFoundError, ValidationError
++from todo.models import Task
++from todo.service import TaskService
++from todo.storage import StoreData
++
++
++class FakeStorage:
++    """In-memory Storage double that tracks load/save calls without disk I/O."""
++
++    def __init__(self, initial: StoreData | None = None, *, load_error: Exception | None = None) -> None:
++        self._data = initial if initial is not None else StoreData()
++        self.load_calls = 0
++        self.save_calls = 0
++        self._load_error = load_error
++
++    def load(self) -> StoreData:
++        self.load_calls += 1
++        if self._load_error is not None:
++            raise self._load_error
++        return StoreData(
++            next_id=self._data.next_id,
++            tasks=[replace(t) for t in self._data.tasks],
++        )
++
++    def save(self, data: StoreData) -> None:
++        self.save_calls += 1
++        self._data = StoreData(
++            next_id=data.next_id,
++            tasks=[replace(t) for t in data.tasks],
++        )
++
++
++class TestTaskServiceAdd:
++    def test_add_assigns_incrementing_ids_and_persists(self) -> None:
++        storage = FakeStorage()
++        service = TaskService(storage)
++
++        t1 = service.add("  Study  ", priority="HIGH", due_date="2026-12-20")
++        t2 = service.add("Read", description="Chapter 1")
++
++        assert t1 == Task(
++            id=1,
++            title="Study",
++            description="",
++            priority="high",
++            due_date="2026-12-20",
++            status="pending",
++        )
++        assert t2.id == 2
++        assert storage.save_calls == 2
++        assert storage.load().next_id == 3
++
++    def test_add_validation_runs_before_storage_load_and_in_field_order(self) -> None:
++        storage = FakeStorage(load_error=DataFileError("data file is corrupt"))
++        service = TaskService(storage)
++
++        with pytest.raises(ValidationError, match="^title is required$"):
++            service.add("", description="x" * 501, priority="bad", due_date="bad")
++        with pytest.raises(ValidationError, match="^description too long$"):
++            service.add("Ok", description="x" * 501, priority="bad", due_date="bad")
++        with pytest.raises(ValidationError, match="^invalid priority$"):
++            service.add("Ok", description="ok", priority="bad", due_date="bad")
++        with pytest.raises(ValidationError, match="^invalid due date$"):
++            service.add("Ok", description="ok", priority="low", due_date="bad")
++
++        assert storage.load_calls == 0
++        assert storage.save_calls == 0
++
++
++class TestTaskServiceEdit:
++    def test_edit_updates_only_provided_fields_and_clears_description_or_due(self) -> None:
++        storage = FakeStorage(
++            StoreData(
++                next_id=2,
++                tasks=[
++                    Task(
++                        id=1,
++                        title="Study",
++                        description="Notes",
++                        priority="high",
++                        due_date="2026-12-20",
++                        status="pending",
++                    )
++                ],
++            )
++        )
++        service = TaskService(storage)
++
++        updated = service.edit(1, title="  Study HPI  ")
++        assert updated.title == "Study HPI"
++        assert updated.description == "Notes"
++        assert updated.priority == "high"
++        assert updated.due_date == "2026-12-20"
++
++        cleared = service.edit(1, description="", due_date="NONE")
++        assert cleared.description == ""
++        assert cleared.due_date is None
++
++        service.edit(1, due_date="2026-12-25")
++        cleared_empty = service.edit(1, due_date="")
++        assert cleared_empty.due_date is None
++
++    def test_edit_validation_precedence(self) -> None:
++        storage = FakeStorage(load_error=DataFileError("data file is corrupt"))
++        service = TaskService(storage)
++
++        with pytest.raises(ValidationError, match="^invalid id$"):
++            service.edit(0)
++        with pytest.raises(ValidationError, match="^nothing to edit$"):
++            service.edit(1)
++        with pytest.raises(ValidationError, match="^title is required$"):
++            service.edit(1, title="   ", priority="bad")
++        with pytest.raises(ValidationError, match="^invalid priority$"):
++            service.edit(1, priority="urgent", due_date="bad")
++
++        assert storage.load_calls == 0
++
++    def test_edit_missing_task_raises_not_found(self) -> None:
++        storage = FakeStorage()
++        service = TaskService(storage)
++
++        with pytest.raises(TaskNotFoundError, match="^task 99 not found$"):
++            service.edit(99, title="New")
++        assert storage.save_calls == 0
++
++
++class TestTaskServiceDone:
++    def test_done_marks_pending_task_and_is_idempotent(self) -> None:
++        storage = FakeStorage(StoreData(next_id=2, tasks=[Task(id=1, title="Study")]))
++        service = TaskService(storage)
++
++        first = service.done(1)
++        assert first.status == "done"
++        assert storage.save_calls == 1
++
++        second = service.done(1)
++        assert second.status == "done"
++        assert storage.save_calls == 1
++
++    def test_done_invalid_id_runs_before_load_and_missing_raises_not_found(self) -> None:
++        failing_storage = FakeStorage(load_error=DataFileError("data file is corrupt"))
++        with pytest.raises(ValidationError, match="^invalid id$"):
++            TaskService(failing_storage).done(-1)
++        assert failing_storage.load_calls == 0
++
++        empty_storage = FakeStorage()
++        with pytest.raises(TaskNotFoundError, match="^task 99 not found$"):
++            TaskService(empty_storage).done(99)
++
++
++class TestTaskServiceList:
++    def test_list_filters_and_sorting_with_id_tie_breakers(self) -> None:
++        storage = FakeStorage(
++            StoreData(
++                next_id=5,
++                tasks=[
++                    Task(id=4, title="T4", priority="high", due_date=None, status="done"),
++                    Task(id=1, title="T1", priority="low", due_date="2026-12-25", status="pending"),
++                    Task(id=2, title="T2", priority="high", due_date=None, status="pending"),
++                    Task(id=3, title="T3", priority="medium", due_date="2026-12-01", status="pending"),
++                ],
++            )
++        )
++        service = TaskService(storage)
++
++        assert [t.id for t in service.list_tasks()] == [1, 2, 3, 4]
++        assert [t.id for t in service.list_tasks(sort_by="priority")] == [2, 4, 3, 1]
++        assert [t.id for t in service.list_tasks(sort_by="due")] == [3, 1, 2, 4]
++        assert [
++            t.id for t in service.list_tasks(status="pending", priority="HIGH")
++        ] == [2]
++        assert storage.save_calls == 0
++
++    def test_list_validation_runs_before_load_in_order(self) -> None:
++        storage = FakeStorage(load_error=DataFileError("data file is corrupt"))
++        service = TaskService(storage)
++
++        with pytest.raises(ValidationError, match="^invalid status$"):
++            service.list_tasks(status="blocked", priority="bad")
++        with pytest.raises(ValidationError, match="^invalid priority$"):
++            service.list_tasks(status="pending", priority="bad")
++        assert storage.load_calls == 0
