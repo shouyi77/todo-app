@@ -1,0 +1,64 @@
+﻿*   da45b05 Merge branch 'release/1.1.0' into develop
+|\  
+| | *   14b5651 Merge branch 'release/1.1.0' into main
+| | |\  
+| | |/  
+| |/|   
+| * | 60c3165 docs(evidence): record v1.1 Docker pytest and acceptance verification
+|/ /  
+* |   a4a5845 Merge branch 'feature/delete-task' into develop
+|\ \  
+| * | a3731ba docs(evidence): record v1.1 local pytest and acceptance verification
+| * | d0bcfb1 feat(delete): implement RF-25 delete <id> command and tests
+|/ /  
+* |   bda6f9e Merge branch 'release/1.0.0' into develop
+|\ \  
+| | *   3efaf02 Merge branch 'release/1.0.0' into main
+| | |\  
+| | |/  
+| |/|   
+| * | 9ecbbe5 oohoh2
+|/ /  
+* |   fd0857d Merge branch 'feature/docker' into develop
+|\ \  
+| * | 786afff docs(evidence): record Step 6 Docker files and environment block
+| * | a34bd8f feat(docker): add Dockerfile and README with build, run, and test commands
+|/ /  
+* |   2992076 Merge branch 'feature/cli' into develop
+|\ \  
+| * | 0393ac6 docs(evidence): record Step 5 CLI and local acceptance evidence
+| * | 57c46b8 feat(cli): implement argparse CLI composition root and entry point
+|/ /  
+* |   ac3a046 Merge branch 'feature/import-export' into develop
+|\ \  
+| * | 4aeabd0 docs(evidence): record Step 4 import-export evidence
+| * | 0d9edbc feat(import-export): add export_tasks and import_tasks to TaskService
+|/ /  
+* |   674fd64 Merge branch 'feature/service' into develop
+|\ \  
+| * | 3522207 docs(evidence): record Step 3 service evidence
+| * | e751276 feat(service): implement TaskService core operations
+|/ /  
+* |   9f7134b Merge branch 'feature/storage' into develop
+|\ \  
+| * | 5416aed docs(evidence): record Step 2 storage evidence
+| * | 8058393 feat(storage): implement StoreData, Storage protocol, and JsonFileStorage
+|/ /  
+* |   7bcf06b Merge branch 'feature/models' into develop
+|\ \  
+| * | f737052 docs(evidence): record Step 0 and Step 1 evidence
+| * | bb99317 feat(models): add error hierarchy, Task model, and unit tests
+|/ /  
+* |   27abf63 Merge branch 'feature/skeleton' into develop
+|\ \  
+| |/  
+|/|   
+| * 08409a8 feat(skeleton): add todo package entry point and tests directory
+| * e28d041 chore: add pyproject.toml and .gitignore
+|/  
+* d18e591 prompt1
+*   ba0ac9a Merge pull request #1 from shouyi77/develop
+|\  
+| * 4e40aa9 docs(evidence): record input commit history
+|/  
+* 14f9928 docs: add approved requirements and implementation plan (inputs)
